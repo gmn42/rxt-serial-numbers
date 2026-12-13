@@ -1,9 +1,10 @@
 <?php
 /**
  * Plugin Name: RXT Serial Numbers
- * Plugin URI:  https://www.pluginever.com/plugins/wocommerce-serial-numbers-pro/
+ * Plugin URI:  https://github.com/gmn42/rxt-serial-numbers
  * Description: Modified WC Serial Numbers for RXT
  * Version: 1.6.5
+ * Update URI: false
  * Author:      PluginEver
  * Author URI:  http://pluginever.com
  * License:     GPLv2+
