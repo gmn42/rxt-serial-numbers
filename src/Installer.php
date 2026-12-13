@@ -12,6 +12,18 @@ defined( 'ABSPATH' ) || exit;
  */
 class Installer {
 
+	private const INVENTORY_COLUMNS = array(
+		'serial_numbers' => array(
+			'asset_id'  => 'bigint(20) DEFAULT NULL',
+			'grade'     => 'varchar(8) DEFAULT NULL',
+			'size_ft'   => 'decimal(4,1) DEFAULT NULL',
+			'prod_type' => 'varchar(8) DEFAULT NULL',
+		),
+		'assets' => array(
+			'reason_removed' => 'text DEFAULT NULL',
+		),
+	);
+
 	/**
 	 * Update callbacks.
 	 *
@@ -137,7 +149,8 @@ class Installer {
 	public static function create_tables() {
 		global $wpdb;
 		$wpdb->hide_errors();
-		// todo rename table names to wcsn_keys and wcsn_activations.
+		$locations = self::INVENTORY_COLUMNS['serial_numbers'];
+		$assets    = self::INVENTORY_COLUMNS['assets'];
 		$tables = array(
 			"CREATE TABLE IF NOT EXISTS {$wpdb->prefix}serial_numbers(
          	id bigint(20) NOT NULL AUTO_INCREMENT,
@@ -146,15 +159,18 @@ class Installer {
 			activation_limit int(9) NOT NULL DEFAULT 0,
 			activation_count int(9) NOT NULL  DEFAULT 0,
 			order_id bigint(20) DEFAULT NULL,
-    		order_item_id bigint(20) DEFAULT NULL,
+			order_item_id bigint(20) DEFAULT NULL,
+			uuid varchar(50) DEFAULT (UUID()),
 			vendor_id bigint(20) DEFAULT NULL,
 			status varchar(50) DEFAULT 'available',
 			validity varchar(200) DEFAULT NULL,
-			expire_date DATETIME NULL DEFAULT NULL,
 			order_date DATETIME NULL DEFAULT NULL,
-    		uuid varchar(50) DEFAULT NULL,
 			source varchar(50) DEFAULT 'custom_source',
 			created_date DATETIME NULL DEFAULT NULL,
+			asset_id {$locations['asset_id']},
+			grade {$locations['grade']},
+			size_ft {$locations['size_ft']},
+			prod_type {$locations['prod_type']},
 			PRIMARY KEY  (id),
 			key product_id (product_id),
 			key order_id (order_id),
@@ -163,7 +179,7 @@ class Installer {
     		KEY order_item_id (order_item_id),
     		UNIQUE KEY uuid (uuid),
 			key status (status)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8 ",
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci",
 			"CREATE TABLE IF NOT EXISTS {$wpdb->prefix}serial_numbers_activations(
 			  id bigint(20) NOT NULL auto_increment,
 			  serial_id bigint(20) NOT NULL,
@@ -172,13 +188,65 @@ class Installer {
 			  activation_time DATETIME NULL DEFAULT NULL,
 			  PRIMARY KEY  (id),
 			  key serial_id (serial_id)
-			) ENGINE=InnoDB DEFAULT CHARSET=utf8;",
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8 COLLATE=utf8_general_ci;",
+			"CREATE TABLE IF NOT EXISTS {$wpdb->prefix}assets(
+			  id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			  asset_no varchar(8) CHARACTER SET utf8 COLLATE utf8_unicode_520_ci NOT NULL,
+			  rfid_tag varchar(16) CHARACTER SET utf8 COLLATE utf8_unicode_520_ci DEFAULT NULL,
+			  status varchar(12) CHARACTER SET utf8 COLLATE utf8_unicode_520_ci DEFAULT NULL,
+			  type varchar(8) CHARACTER SET utf8 COLLATE utf8_unicode_520_ci DEFAULT NULL,
+			  source varchar(16) CHARACTER SET utf8 COLLATE utf8_unicode_520_ci DEFAULT NULL,
+			  date_acquired date DEFAULT NULL,
+			  date_removed date DEFAULT NULL,
+			  reason_removed {$assets['reason_removed']},
+			  note varchar(40) CHARACTER SET utf8 COLLATE utf8_unicode_520_ci NOT NULL,
+			  PRIMARY KEY  (id),
+			  UNIQUE KEY asset_no (asset_no) USING BTREE,
+			  UNIQUE KEY rfid_tag (id)
+			) ENGINE=InnoDB DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci;",
 		);
 
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		foreach ( $tables as $table ) {
 			dbDelta( $table );
 		}
+	}
+
+	/**
+	 * Explicitly add missing inventory columns without touching existing definitions or values.
+	 *
+	 * @return true|\WP_Error
+	 */
+	public static function upgrade_inventory_schema() {
+		global $wpdb;
+
+		$changes = array();
+		$previous = $wpdb->suppress_errors();
+		try {
+			foreach ( self::INVENTORY_COLUMNS as $suffix => $definitions ) {
+				$table   = $wpdb->prefix . $suffix;
+				$columns = $wpdb->get_col( "SHOW COLUMNS FROM `{$table}`" );
+				if ( $wpdb->last_error ) {
+					return new \WP_Error( 'rxt_schema_read_failed', $table . ': ' . $wpdb->last_error );
+				}
+
+				foreach ( $definitions as $column => $definition ) {
+					if ( ! in_array( $column, $columns, true ) ) {
+						$changes[ $table ][] = "ADD COLUMN `{$column}` {$definition}";
+					}
+				}
+			}
+
+			foreach ( $changes as $table => $clauses ) {
+				if ( false === $wpdb->query( "ALTER TABLE `{$table}` " . implode( ', ', $clauses ) ) ) {
+					return new \WP_Error( 'rxt_schema_alter_failed', $table . ': ' . $wpdb->last_error );
+				}
+			}
+		} finally {
+			$wpdb->suppress_errors( $previous );
+		}
+
+		return true;
 	}
 
 	/**
