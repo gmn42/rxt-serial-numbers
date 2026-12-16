@@ -15,9 +15,10 @@ class Installer {
 	private const INVENTORY_COLUMNS = array(
 		'serial_numbers' => array(
 			'asset_id'  => 'bigint(20) DEFAULT NULL',
-			'grade'     => 'varchar(8) DEFAULT NULL',
-			'size_ft'   => 'decimal(4,1) DEFAULT NULL',
-			'prod_type' => 'varchar(8) DEFAULT NULL',
+			'loc_grade' => 'varchar(8) DEFAULT NULL',
+			'loc_size'  => 'decimal(4,1) DEFAULT NULL',
+			'loc_prod'  => 'varchar(8) DEFAULT NULL',
+			'loc_note'  => 'text DEFAULT NULL',
 		),
 		'assets' => array(
 			'reason_removed' => 'text DEFAULT NULL',
@@ -168,9 +169,10 @@ class Installer {
 			source varchar(50) DEFAULT 'custom_source',
 			created_date DATETIME NULL DEFAULT NULL,
 			asset_id {$locations['asset_id']},
-			grade {$locations['grade']},
-			size_ft {$locations['size_ft']},
-			prod_type {$locations['prod_type']},
+			loc_grade {$locations['loc_grade']},
+			loc_size {$locations['loc_size']},
+			loc_prod {$locations['loc_prod']},
+			loc_note {$locations['loc_note']},
 			PRIMARY KEY  (id),
 			key product_id (product_id),
 			key order_id (order_id),
