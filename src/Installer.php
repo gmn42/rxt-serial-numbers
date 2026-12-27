@@ -19,6 +19,7 @@ class Installer {
 			'loc_size'  => 'decimal(4,1) DEFAULT NULL',
 			'loc_prod'  => 'varchar(8) DEFAULT NULL',
 			'loc_note'  => 'text DEFAULT NULL',
+			'checked_in_at' => 'datetime DEFAULT NULL',
 		),
 		'assets' => array(
 			'reason_removed' => 'text DEFAULT NULL',
@@ -173,6 +174,7 @@ class Installer {
 			loc_size {$locations['loc_size']},
 			loc_prod {$locations['loc_prod']},
 			loc_note {$locations['loc_note']},
+			checked_in_at {$locations['checked_in_at']},
 			PRIMARY KEY  (id),
 			key product_id (product_id),
 			key order_id (order_id),
@@ -215,7 +217,7 @@ class Installer {
 	}
 
 	/**
-	 * Explicitly add missing inventory columns without touching existing definitions or values.
+	 * Add missing inventory columns and rename the former return timestamp.
 	 *
 	 * @return true|\WP_Error
 	 */
@@ -230,6 +232,14 @@ class Installer {
 				$columns = $wpdb->get_col( "SHOW COLUMNS FROM `{$table}`" );
 				if ( $wpdb->last_error ) {
 					return new \WP_Error( 'rxt_schema_read_failed', $table . ': ' . $wpdb->last_error );
+				}
+
+				if ( 'serial_numbers' === $suffix && in_array( 'returned_at', $columns, true ) ) {
+					if ( in_array( 'checked_in_at', $columns, true ) ) {
+						return new \WP_Error( 'rxt_schema_conflicting_return_columns', $table . ': Both returned_at and checked_in_at exist; reconcile them before upgrading.' );
+					}
+					$changes[ $table ][] = "CHANGE COLUMN `returned_at` `checked_in_at` {$definitions['checked_in_at']}";
+					$columns[] = 'checked_in_at';
 				}
 
 				foreach ( $definitions as $column => $definition ) {
